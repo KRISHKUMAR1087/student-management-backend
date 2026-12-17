@@ -25,4 +25,11 @@ def getAllStudents():
             'course':row[2]
 
         })
+    cursor.close()
     return result
+
+@app.get('/students/{id}')
+def get_single_student(id):
+    
+    # cursor = connection.cursor()
+    # cursor.execute('SELECT * FROM students WHERE ID = {ID}')
