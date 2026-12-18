@@ -1,6 +1,6 @@
-from  fastapi import FastAPI
+from  fastapi import FastAPI, HTTPException
 import psycopg2
-
+from pydantic import BaseModel
 app = FastAPI()
 
 connection = psycopg2.connect(
@@ -10,6 +10,11 @@ connection = psycopg2.connect(
     user= 'postgres',
     password = 'ceit'
 )
+
+class Student(BaseModel):
+    id: int
+    name: str
+    course: str
 
 @app.get('/students')
 def getAllStudents():
@@ -29,7 +34,48 @@ def getAllStudents():
     return result
 
 @app.get('/students/{id}')
-def get_single_student(id):
+def get_single_student(id: int):
+    try:
+        cursor = connection.cursor()
+        cursor.execute('SELECT * FROM students WHERE id =%s', (id, ))
+        row = cursor.fetchone()
+        cursor.close()
+        return {
+            'id' : row[0],
+            'name': row[1],
+            'course' : row[2]
+        }
+    except:
+        raise HTTPException(status_code=404, detail='ID Not Found')
     
-    # cursor = connection.cursor()
-    # cursor.execute('SELECT * FROM students WHERE ID = {ID}')
+#Create Student Record  
+@app.post('/students')
+def create_student_record(student: Student):
+    try:
+        cursor = connection.cursor()
+        cursor.execute('INSERT INTO students VALUES (%s,%s,%s)', (student.id, student.name, student.course))
+        connection.commit()
+        cursor.close()
+        return  HTTPException(status_code=200, detail='student record successfully created')
+    except psycopg2.IntegrityError:
+        connection.rollback()
+        return HTTPException(status_code=400, detail='Student ID already Exist')
+    
+#Update Student Record
+@app.put('/students/{id}')
+def update_student_record(id: int,student: Student):
+    try:
+        cursor = connection.cursor()
+        cursor.execute('UPDATE students SET id=%s, name=%s, course=%s WHERE id = %s', (student.id, student.name, student.course, id))
+        
+        if(cursor.rowcount == 0):
+            cursor.close()
+            raise HTTPException(status_code=404, detail ='Invalid ID')
+        
+        connection.commit()
+        cursor.close()
+        raise HTTPException(status_code=200, detail='Record Updated Successfully')
+    except psycopg2.IntegrityError:
+        raise HTTPException(status_code=400, detail='New ID already Exist')
+  
+  
