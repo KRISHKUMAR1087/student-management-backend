@@ -2,19 +2,35 @@ from  fastapi import FastAPI, HTTPException
 import psycopg2
 from pydantic import BaseModel
 app = FastAPI()
+from fastapi.middleware.cors import CORSMiddleware
+from dotenv import load_dotenv
+import os
 
-connection = psycopg2.connect(
-    host = 'localhost',
-    port = '5432',
-    database = 'postgres',
-    user= 'postgres',
-    password = 'ceit'
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,       # Allow cookies and Authorization headers
+    allow_methods=["*"],          # Allow all HTTP methods (GET, POST, PUT, DELETE, etc.)
+    allow_headers=["*"],          # Allow all request headers
 )
 
+load_dotenv()
+
+# connection = psycopg2.connect(
+#     host = 'localhost',
+#     port = '5432',
+#     database = 'postgres',
+#     user= 'postgres',
+#     password = 'ceit'
+# )
+
+connection = psycopg2.connect(os.getenv('DATABASE_URL'))
+
 class Student(BaseModel):
-    id: int
-    name: str
-    course: str
+    id: int = None
+    name: str = None
+    course: str = None
+
 
 @app.get('/students')
 def getAllStudents():
@@ -78,4 +94,34 @@ def update_student_record(id: int,student: Student):
     except psycopg2.IntegrityError:
         raise HTTPException(status_code=400, detail='New ID already Exist')
   
-  
+  # Partial Update 
+@app.patch('/students/{id}')
+def partial_update(id: int, student: Student):
+    cursor = connection.cursor()
+    if(student.name != None):
+        cursor.execute('UPDATE students SET name=%s WHERE id=%s' , (student.name,id))
+        
+    if(student.id != None):
+        cursor.execute('UPDATE students SET id=%s WHERE id=%s' , (student.id,id))
+        
+    if(student.course != None):
+        cursor.execute('UPDATE students SET course=%s WHERE id=%s' , (student.course,id))
+    
+    if(cursor.rowcount == 0):
+        cursor.close()
+        raise HTTPException(status_code=404, detail ='Invalid ID')
+    
+    connection.commit()
+    cursor.close()
+    raise HTTPException(status_code = 200 , detail='Record Partially Updated')
+    
+@app.delete('/students/{id}')
+def delte_student_record(id: int):
+    cursor = connection.cursor()
+    cursor.execute('DELETE FROM students WHERE id=%s',(id,))
+    connection.commit()
+    if(cursor.rowcount == 0):
+        cursor.close()
+        raise HTTPException(status_code=404,detail='Invalid ID')
+    cursor.close()
+    raise HTTPException(status_code=200, detail='Record Successfully Deleted')
